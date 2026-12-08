@@ -1,0 +1,142 @@
+@base = http://localhost:3009
+
+### 1. Cadastrar (o código aparece no console ou chega por e-mail)
+POST {{base}}/users
+Content-Type: application/json
+
+{ "name": "Fernando", "email": "testeweb6@tuamaeaquelaursa.com", "password": "senha-secreta" }
+
+### 2. Listar usuários (verified: false)
+GET {{base}}/users
+
+### 3. Verificar — troque pelo código recebido
+POST {{base}}/users/verify
+Content-Type: application/json
+
+{ "email": "testeweb6@tuamaeaquelaursa.com", "code": "940831" }
+
+### Erro: e-mail duplicado (409)
+POST {{base}}/users
+Content-Type: application/json
+
+{ "name": "Ana", "email": "ana@ifrs.edu.br", "password": "senha-secreta" }
+
+### Erro: e-mail inválido (400)
+POST {{base}}/users
+Content-Type: application/json
+
+{ "name": "Bruno", "email": "bruno-sem-arroba", "password": "senha-secreta" }
+
+### Erro: usuário inexistente (404)
+POST {{base}}/users/verify
+Content-Type: application/json
+
+{ "email": "ninguem@ifrs.edu.br", "code": "123456" }
+
+### --- Aula 09: erros de FORMATO, barrados pelo Zod no adaptador HTTP ---
+
+### Zod: corpo vazio -> 400 com a lista de campos
+POST {{base}}/users
+Content-Type: application/json
+
+{}
+
+### Zod: tipos errados -> 400 apontando "name" e "email"
+POST {{base}}/users
+Content-Type: application/json
+
+{ "name": 42, "email": "bruno-sem-arroba", "password": "senha-secreta" }
+
+### Zod: código com formato errado -> 400 (nem chega no caso de uso)
+POST {{base}}/users/verify
+Content-Type: application/json
+
+{ "email": "ana@ifrs.edu.br", "code": "12ab" }
+
+### Zod deixa passar, DOMÍNIO barra: nome com 1 letra -> 400 do InvalidUserDataError
+POST {{base}}/users
+Content-Type: application/json
+
+{ "name": "A", "email": "a@ifrs.edu.br", "password": "senha-secreta" }
+
+### Campo extra é descartado pelo Zod: o usuário continua verified: false
+POST {{base}}/users
+Content-Type: application/json
+
+{ "name": "Carla", "email": "carla@ifrs.edu.br", "verified": true, "password": "senha-secreta" }
+
+### --- Aula 09: CQRS — queries com filtro e paginação (query string validada pelo Zod) ---
+
+### ----- Trabalho IV: senha -----
+
+### Zod: senha curta (menos de 4)
+POST {{base}}/users
+Content-Type: application/json
+
+{ "name": "Dani", "email": "dani@ifrs.edu.br", "password": "123" }
+
+### Zod: senha com mais de 20
+POST {{base}}/users
+Content-Type: application/json
+
+{ "name": "Dani", "email": "dani@ifrs.edu.br", "password": "aaaaaaaaaaaaaaaaaaaaa" }
+
+### Todos (página 1, 10 por página, ordem alfabética)
+GET {{base}}/users
+
+### Só os verificados
+GET {{base}}/users?verified=true
+
+### Não verificados, 1 por página, página 2
+GET {{base}}/users?verified=false&pageSize=1&page=2
+
+### Zod: query inválida -> 400 com os três campos
+GET {{base}}/users?verified=talvez&page=0&pageSize=999
+
+### ----- Trabalho IV: login com 2FA -----
+### (antes cadastrar e verificar o usuário, requisições 1 e 3)
+
+### 1ª etapa - login com email e senha (devolve challengeId, código vai pro email)
+# @name login
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "testeweb6@tuamaeaquelaursa.com", "password": "senha-secreta" }
+
+### Senha errada ou e-mail inexistente dá 401 igual
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "ninguem@ifrs.edu.br", "password": "senha-secreta" }
+
+### 2ª etapa - colocar o código que chegou (devolve o token)
+### errado = 401, 6º erro = 429, repetir código = 401
+# @name twoFactor
+POST {{base}}/auth/2fa/verify
+Content-Type: application/json
+
+{ "challengeId": "{{login.response.body.challengeId}}", "code": "123456" }
+
+### Zod: código com letras (400)
+POST {{base}}/auth/2fa/verify
+Content-Type: application/json
+
+{ "challengeId": "{{login.response.body.challengeId}}", "code": "12ab56" }
+
+### ----- /me e histórico -----
+
+### GET /me com o token da 2ª etapa
+GET {{base}}/me
+Authorization: Bearer {{twoFactor.response.body.token}}
+
+### GET /me sem token (401)
+GET {{base}}/me
+
+### Histórico de tentativas
+GET {{base}}/auth/attempts
+
+### Histórico filtrado por e-mail e status
+GET {{base}}/auth/attempts?email=testeweb6@tuamaeaquelaursa.com&status=INVALID_CODE&page=1&pageSize=5
+
+### Zod: status errado e pageSize grande demais (400)
+GET {{base}}/auth/attempts?status=OK&pageSize=999

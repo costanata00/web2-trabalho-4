@@ -1,0 +1,37 @@
+@base = http://localhost:3009
+@email = testenata@tuamaeaquelaursa.com
+
+### ===== 1. Fluxo completo =====
+
+### 1. Cadastrar (do professor)
+POST {{base}}/users
+Content-Type: application/json
+
+{ "name": "Fernando", "email": "{{email}}", "password": "senha-secreta" }
+
+### 2. Verificar, colando o código do terminal (do professor)
+POST {{base}}/users/verify
+Content-Type: application/json
+
+{ "email": "{{email}}", "code": "786396" }
+
+### 3. 1ª etapa do login (nova)
+# @name login
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "{{email}}", "password": "senha-secreta" }
+
+### 4. 2ª etapa, colando o código do terminal (nova)
+# @name twoFactor
+POST {{base}}/auth/2fa/verify
+Content-Type: application/json
+
+{ "challengeId": "{{login.response.body.$.challengeId}}", "code": "971349" }
+
+### 5. GET /me com o token (nova)
+GET {{base}}/me
+Authorization: Bearer GdZTO8QWjj_vU1ZBkGOpjCX3QsBf8gfIzyLxnh4iYNM
+
+### 6. GET /me sem token (nova)
+GET {{base}}/me
